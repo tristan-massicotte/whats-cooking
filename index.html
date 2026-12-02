@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&family=Karla:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=202612021000">
+  <link rel="stylesheet" href="styles.css?v=202612021200">
 </head>
 <body>
   <header class="top">
@@ -157,12 +157,33 @@
 
     <!-- GROCERY -->
     <section id="tab-grocery" class="panel" role="tabpanel" hidden>
+      <div class="shared-banner" id="sharedBanner" hidden>
+        <div><strong>You're viewing a shared list</strong><span>Ticks you make stay in this link and don't change your own list.</span></div>
+        <div class="row gap wrap-row">
+          <button class="btn accent small" id="keepShared">Keep as my list</button>
+          <button class="btn ghost small" id="exitShared">Back to my list</button>
+        </div>
+      </div>
       <div class="section-head">
         <div>
           <h2>Grocery list</h2>
           <p class="muted" id="groceryIntro"></p>
         </div>
         <div class="row gap wrap-row">
+          <div class="share-wrap">
+            <button class="btn" id="shareBtn" aria-haspopup="true" aria-expanded="false" aria-controls="sharePop"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"/></svg>Share</button>
+            <div class="contact-pop share-pop" id="sharePop" hidden>
+              <p class="accent-title">Share this list</p>
+              <button class="contact-row" id="shareLink" type="button">
+                <span class="ci"><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg></span>
+                <span><small>Send a link</small>Opens with the same items ticked</span>
+              </button>
+              <button class="contact-row" id="printList" type="button">
+                <span class="ci"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></span>
+                <span><small>Print</small>A clean paper copy</span>
+              </button>
+            </div>
+          </div>
           <button class="btn" id="copyList"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Copy list</button>
           <button class="btn ghost" id="untickAll">Untick all</button>
         </div>
@@ -171,12 +192,12 @@
       <div class="glist" id="glist"></div>
       <div class="own card-flat">
         <h3>Your own items</h3>
-        <p class="muted small">Snacks, drinks, anything else. Included when you copy the list.</p>
+        <p class="muted small">Snacks, drinks, anything else. Pick an aisle and it's sorted into the list above.</p>
         <form id="ownForm" class="own-form">
-          <input id="ownInput" type="text" placeholder="e.g. Bananas ×6" autocomplete="off" maxlength="80">
+          <input id="ownInput" type="text" placeholder="e.g. Bananas ×6" autocomplete="off" maxlength="80" aria-label="Item">
+          <select id="ownCat" aria-label="Aisle"></select>
           <button class="btn" type="submit">Add</button>
         </form>
-        <ul id="ownList" class="own-list"></ul>
       </div>
     </section>
   </main>
@@ -215,7 +236,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data/recipes.js?v=202612021000"></script>
-  <script src="app.js?v=202612021000"></script>
+  <script src="data/recipes.js?v=202612021200"></script>
+  <script src="app.js?v=202612021200"></script>
 </body>
 </html>

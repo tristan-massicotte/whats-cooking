@@ -7,7 +7,7 @@ High-protein batch-cooking recipes you can scale to your appetite and portion co
 - **65 recipes**: lunch/dinner batches, breakfast batches and quick single-serving breakfasts
 - **Appetite setting**: Light (50%), Normal (70%) or Big eater (100%). Macros, ingredients and step amounts adjust
 - **Portions per recipe**: any number. Every recipe was written for 7
-- **Merged grocery list**: pick recipes and the ingredients are summed and grouped by aisle, with package hints, checkboxes, your own items and a copy button
+- **Merged grocery list**: pick recipes and the ingredients are summed and grouped by aisle, with package hints, checkboxes, your own items sorted into any aisle, a copy button, printing and a share link that keeps what is ticked
 - **Week plan**: breakfast, lunch and dinner for each day, with daily calories against a target
 - **Compare**: fibre, protein and calories across recipes
 - **Favourites, star ratings and personal notes** on every recipe, with filters to find them again

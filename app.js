@@ -45,7 +45,27 @@
   let S = { ...defaults };
   try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { /* storage blocked */ }
   S.picks = S.picks.filter(id => byId[id]);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+  let shared = false;   // true while viewing a list opened from a shared link (nothing is saved to this device)
+  const save = () => { if (shared) { syncSharedHash(); return; } try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+
+  /* ---------------- shared list links ---------------- */
+  const b64e = o => { let s = ""; new TextEncoder().encode(JSON.stringify(o)).forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))));
+  const listPayload = () => ({ v: 1, l: S.level, n: S.portions, p: S.picks, t: Object.keys(S.ticks), o: S.own.map(o => [o.t, o.c || "Other", o.done ? 1 : 0]) });
+  const shareURL = () => location.origin + location.pathname + "#list=" + b64e(listPayload());
+  function syncSharedHash() { if (!location.hash || location.hash.startsWith("#list=")) history.replaceState(null, "", "#list=" + b64e(listPayload())); }
+  if (location.hash.startsWith("#list=")) {
+    try {
+      const d = b64d(location.hash.slice(6));
+      if (LEVELS[d.l]) S.level = d.l;
+      S.portions = Math.min(50, Math.max(1, parseInt(d.n) || 7));
+      S.picks = (d.p || []).filter(id => byId[id]);
+      S.ticks = Object.fromEntries((d.t || []).map(k => [String(k), 1]));
+      S.own = (d.o || []).map(([t, c, done]) => ({ t: String(t).slice(0, 80), c: AISLES.some(a => a[0] === c) ? c : "Other", done: !!done }));
+      S.tab = "grocery"; shared = true;
+    } catch (e) { history.replaceState(null, "", location.pathname + location.search); }
+  }
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#list=")) location.reload(); });
 
   const eater = () => LEVELS[S.level].f;
   const factor = r => (S.portions / r.portions) * eater();   // ingredient multiplier for a recipe
@@ -559,48 +579,91 @@
     if (it.u === "pc") { const n = Math.ceil(it.qty - 0.1); return it.key === "garlic" ? `${n} clove${n > 1 ? "s" : ""}` : String(Math.max(1, n)); }
     return fmtQty(it.qty, it.u, it.key);
   }
+  const ownRow = (o, idx) => `<label class="gi own-gi ${o.done ? "done" : ""}"><input type="checkbox" data-own="${idx}" ${o.done ? "checked" : ""}><span><span class="gn">${esc(o.t)}</span><span class="gu">Your item</span></span><span class="gq"><button type="button" class="own-del" data-del="${idx}" aria-label="Delete ${esc(o.t)}">${ICON_X}</button></span></label>`;
+  const ownCat = o => o.c || "Other";
   function renderGrocery() {
     const picks = S.picks.map(id => byId[id]);
+    $("#sharedBanner").hidden = !shared;
     $("#groceryIntro").textContent = picks.length ? `${picks.length} recipe${picks.length > 1 ? "s" : ""} × ${S.portions} ${LEVELS[S.level].label.toLowerCase()} portions = ${picks.length * S.portions} meals.` : "Pick recipes and their ingredients are merged here, grouped by aisle.";
     $("#pickedList").innerHTML = picks.map(r => `<span class="pchip"><span class="dot" style="width:8px;height:8px;border-radius:50%;background:${MEALS[r.meal].color}"></span>${esc(r.name)}<button data-pick="${r.id}" aria-label="Remove ${esc(r.name)}">${ICON_X}</button></span>`).join("");
-    if (!picks.length) {
+    if (!picks.length && !S.own.length) {
       $("#glist").innerHTML = `<div class="empty-state"><h3>Your list is empty</h3><p>Pick one or two recipes and everything you need appears here, summed and sorted by aisle.</p><button class="btn accent" id="goRecipes">Browse recipes</button></div>`;
       $("#goRecipes").onclick = () => showTab("recipes");
     } else {
       const items = buildList();
       $("#glist").innerHTML = AISLES.map(([a, ic, bg]) => {
         const list = items.filter(i => i.cat === a).sort((x, y) => x.name.localeCompare(y.name));
-        if (!list.length) return "";
-        const done = list.filter(i => S.ticks[i.key]).length;
-        return `<section class="aisle"><h3><span class="ai" style="background:${bg}">${ic}</span>${a}<small>${done}/${list.length}</small></h3>
+        const own = S.own.map((o, idx) => [o, idx]).filter(([o]) => ownCat(o) === a);
+        if (!list.length && !own.length) return "";
+        const done = list.filter(i => S.ticks[i.key]).length + own.filter(([o]) => o.done).length;
+        return `<section class="aisle"><h3><span class="ai" style="background:${bg}">${ic}</span>${a}<small>${done}/${list.length + own.length}</small></h3>
           ${list.map(i => { const ph = packHint(i); return `<label class="gi ${S.ticks[i.key] ? "done" : ""}"><input type="checkbox" data-tick="${esc(i.key)}" ${S.ticks[i.key] ? "checked" : ""}><span><span class="gn">${esc(i.name)}</span><span class="gu">${esc(i.recipes.join(" · "))}</span></span><span class="gq">${gQty(i)}${ph ? `<small>${esc(ph)}</small>` : ""}</span></label>`; }).join("")}
+          ${own.map(([o, idx]) => ownRow(o, idx)).join("")}
         </section>`;
       }).join("");
     }
-    $("#ownList").innerHTML = S.own.map((o, idx) => `<li class="${o.done ? "done" : ""}"><label class="gi" style="border:0;padding:0;grid-template-columns:24px 1fr;flex:1"><input type="checkbox" data-own="${idx}" ${o.done ? "checked" : ""}><span>${esc(o.t)}</span></label><button data-del="${idx}" aria-label="Delete ${esc(o.t)}">${ICON_X}</button></li>`).join("");
   }
-  $("#glist").addEventListener("change", e => { const k = e.target.dataset.tick; if (k == null) return; if (e.target.checked) S.ticks[k] = 1; else delete S.ticks[k]; save(); renderGrocery(); });
+  $("#ownCat").innerHTML = AISLES.map(([a, ic]) => `<option value="${a}">${ic} ${a}</option>`).join("");
+  $("#ownCat").value = "Other";
+  $("#glist").addEventListener("change", e => {
+    const k = e.target.dataset.tick, o = e.target.dataset.own;
+    if (k != null) { if (e.target.checked) S.ticks[k] = 1; else delete S.ticks[k]; }
+    else if (o != null) S.own[+o].done = e.target.checked;
+    else return;
+    save(); renderGrocery();
+  });
+  $("#glist").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; e.preventDefault(); S.own.splice(+b.dataset.del, 1); save(); renderGrocery(); });
   $("#untickAll").onclick = () => { S.ticks = {}; S.own.forEach(o => o.done = false); save(); renderGrocery(); toast("All items unticked"); };
-  $("#ownForm").onsubmit = e => { e.preventDefault(); const v = $("#ownInput").value.trim(); if (!v) return; S.own.push({ t: v, done: false }); $("#ownInput").value = ""; save(); renderGrocery(); };
-  $("#ownList").addEventListener("change", e => { const i = e.target.dataset.own; if (i == null) return; S.own[i].done = e.target.checked; save(); renderGrocery(); });
-  $("#ownList").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; S.own.splice(+b.dataset.del, 1); save(); renderGrocery(); });
-  $("#copyList").onclick = async () => {
+  $("#ownForm").onsubmit = e => { e.preventDefault(); const v = $("#ownInput").value.trim(); if (!v) return; S.own.push({ t: v, c: $("#ownCat").value, done: false }); $("#ownInput").value = ""; save(); renderGrocery(); toast(`Added to ${$("#ownCat").value}`); };
+  async function copyText(text, msg) {
+    try { await navigator.clipboard.writeText(text); }
+    catch { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    toast(msg);
+  }
+  $("#copyList").onclick = () => {
     const items = buildList();
     const lines = [`Grocery list — ${S.picks.length} recipe(s), ${S.portions} ${LEVELS[S.level].label.toLowerCase()} portions each`, ""];
     for (const r of S.picks) lines.push("• " + byId[r].name);
     lines.push("");
     for (const [a] of AISLES) {
       const list = items.filter(i => i.cat === a && !S.ticks[i.key]).sort((x, y) => x.name.localeCompare(y.name));
-      if (!list.length) continue;
+      const own = S.own.filter(o => ownCat(o) === a && !o.done);
+      if (!list.length && !own.length) continue;
       lines.push(a.toUpperCase());
       list.forEach(i => { const ph = packHint(i); lines.push(`☐ ${i.name} — ${gQty(i).replace(/<[^>]+>/g, "")}${ph ? ` (${ph})` : ""}`); });
+      own.forEach(o => lines.push("☐ " + o.t));
       lines.push("");
     }
-    const own = S.own.filter(o => !o.done);
-    if (own.length) { lines.push("OTHER"); own.forEach(o => lines.push("☐ " + o.t)); }
-    const text = lines.join("\n").trim();
-    try { await navigator.clipboard.writeText(text); toast("List copied"); }
-    catch { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast("List copied"); }
+    copyText(lines.join("\n").trim(), "List copied");
+  };
+
+  /* share menu */
+  const sPop = $("#sharePop"), sBtn = $("#shareBtn");
+  const setSPop = open => { sPop.hidden = !open; sBtn.setAttribute("aria-expanded", open); };
+  sBtn.onclick = e => { e.stopPropagation(); setSPop(sPop.hidden); };
+  document.addEventListener("click", e => { if (!sPop.hidden && !e.target.closest(".share-wrap")) setSPop(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !sPop.hidden) { setSPop(false); sBtn.focus(); } });
+  $("#shareLink").onclick = async () => {
+    setSPop(false);
+    if (!S.picks.length && !S.own.length) { toast("Add something to the list first"); return; }
+    const url = shareURL();
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ title: "Grocery list", text: "Here's my grocery list:", url }); return; }
+      catch (e) { if (e.name === "AbortError") return; }
+    }
+    copyText(url, "Link copied, paste it in a message");
+  };
+  $("#printList").onclick = () => { setSPop(false); setTimeout(() => window.print(), 50); };
+  $("#keepShared").onclick = () => {
+    let mine = {}; try { mine = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { /* ignore */ }
+    if (((mine.picks || []).length || (mine.own || []).length) && !confirm("Replace your current grocery list with this one?")) return;
+    shared = false; history.replaceState(null, "", location.pathname + location.search); save(); renderAll(); toast("Saved as your list");
+  };
+  $("#exitShared").onclick = () => {
+    shared = false; history.replaceState(null, "", location.pathname + location.search);
+    try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { S = { ...defaults }; }
+    S.picks = S.picks.filter(id => byId[id]); S.tab = "grocery";
+    renderAll(); showTab("grocery");
   };
 
   /* ---------------- tray & badge ---------------- */

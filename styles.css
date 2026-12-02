@@ -366,12 +366,6 @@ mark.sc { background: var(--accent-soft); color: inherit; padding: 0 3px; border
 .own p { margin: 4px 0 12px; }
 .own-form { display: flex; gap: 8px; }
 .own-form input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 0 14px; height: 44px; font-size: 16px; }
-.own-list { list-style: none; padding: 0; margin: 12px 0 0; }
-.own-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
-.own-list li span { flex: 1; }
-.own-list li.done span { text-decoration: line-through; color: var(--ink-3); }
-.own-list button { border: 0; background: none; color: var(--ink-3); width: 30px; height: 30px; border-radius: 8px; }
-.own-list button:hover { background: var(--bg-2); color: var(--warn); }
 .empty-state { text-align: center; padding: 50px 20px; background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--r); margin-bottom: 16px; }
 .empty-state h3 { font-size: 22px; margin-bottom: 6px; }
 .empty-state p { color: var(--ink-2); margin: 0 0 16px; }
@@ -437,3 +431,46 @@ mark.sc { background: var(--accent-soft); color: inherit; padding: 0 3px; border
 }
 #sfFilters [data-clear] { display: none; }
 @media (max-width: 520px) { dialog.sheet { width: 100vw; max-width: 100vw; } .sheet-inner { max-height: 88dvh; } }
+
+/* ---------- share menu & shared lists ---------- */
+.share-wrap { position: relative; }
+.share-pop { left: 0; right: auto; min-width: 270px; }
+button.contact-row { border: 0; background: none; width: calc(100% + 12px); text-align: left; color: inherit; font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; }
+button.contact-row > span:last-child { font-weight: 500; font-size: 14px; color: var(--ink-2); }
+button.contact-row small { color: var(--ink); font-size: 12px; }
+.shared-banner[hidden] { display: none; }
+.shared-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r); padding: 12px 16px; margin-bottom: 18px; }
+.shared-banner strong { display: block; color: var(--accent); }
+.shared-banner span { font-size: 13.5px; color: var(--ink-2); }
+.own-form select { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 12px; padding: 0 10px; height: 44px; font-size: 15px; max-width: 46%; }
+.own-gi .gu { color: var(--accent); font-weight: 600; }
+.own-del { border: 0; background: none; color: var(--ink-3); width: 28px; height: 28px; border-radius: 8px; display: inline-grid; place-items: center; margin-top: -3px; }
+.own-del:hover { background: var(--bg-2); color: var(--warn); }
+.own-del svg { width: 15px; height: 15px; }
+@media (max-width: 520px) {
+  .own-form { flex-wrap: wrap; }
+  .own-form input { flex-basis: 100%; }
+  .own-form select { flex: 1; max-width: none; }
+}
+
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff !important; color: #000 !important; }
+  header.top, footer.foot, .tray, .toast, dialog, #tab-recipes, #tab-plan, .section-head .row, .shared-banner, .own, .pchip button, .own-del { display: none !important; }
+  #tab-grocery { display: block !important; }
+  .section-head { margin-bottom: 8px; }
+  .section-head h2 { font-size: 24px; }
+  .pchip { box-shadow: none; border-color: #bbb; padding: 3px 10px; font-size: 12px; }
+  .picked { margin-bottom: 10px; gap: 6px; }
+  .glist { columns: 2; column-gap: 10mm; }
+  .aisle { box-shadow: none; border: 1px solid #ccc; padding: 8px 10px 4px; margin-bottom: 8px; background: #fff; }
+  .aisle h3 { font-size: 14px; }
+  .aisle h3 .ai { width: 22px; height: 22px; font-size: 12px; }
+  .gi { padding: 5px 0; }
+  .gi .gn { font-size: 13px; }
+  .gi .gu { display: none; }
+  .gi .gq { font-size: 12px; }
+  .gi input { width: 16px; height: 16px; border: 1.5px solid #555; background: #fff !important; }
+  .gi input:checked::after { border-color: #000; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
