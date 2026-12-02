@@ -14,25 +14,27 @@
   const MEAT_KEYS = new Set(Object.keys(C).filter(k => C[k].cat === "Meat").concat(["broth", "cbroth", "creamsoup", "oyster"]));
 
   /* ---------------- derived recipe info ---------------- */
-  for (const r of R) {
+  function enrich(r) {
     const keys = new Set(r.ing.map(i => i.key).filter(Boolean));
-    const base = (r.base || "").toLowerCase();
+    const ingText = r.ing.map(i => i.name).join(" ").toLowerCase();
+    const base = r.imported ? ingText : (r.base || "").toLowerCase();
     const allText = r.steps.map(s => s.title + " " + s.text).join(" ").toLowerCase();
     const f = new Set();
-    if (![...keys].some(k => MEAT_KEYS.has(k))) f.add("veg");
+    if (r.imported ? !(window.RecipeImport && RecipeImport.MEAT_RE.test(ingText)) : ![...keys].some(k => MEAT_KEYS.has(k))) f.add("veg");
     if (/pasta|noodle|orzo|gnocchi|lasagna|macaroni|spaghetti/.test(base) || ["pasta", "spaghetti", "orzo", "lasagna", "gnocchi"].some(k => keys.has(k))) f.add("pasta");
     if (/rice|basmati/.test(base)) f.add("rice");
     if (/potato|pierog|hash/.test(base)) f.add("potato");
-    if (["tortilla", "salsa", "tacoseas", "ench", "fajitaseas"].some(k => keys.has(k)) || r.tags.includes("Tex-Mex")) f.add("texmex");
-    if (["soy", "teriyaki", "stirsauce", "sweetchili", "peanutsauce", "curry", "hgsauce", "sesoil"].some(k => keys.has(k))) f.add("asian");
+    if (["tortilla", "salsa", "tacoseas", "ench", "fajitaseas"].some(k => keys.has(k)) || r.tags.includes("Tex-Mex") || (r.imported && /tortilla|salsa|taco|enchilada|fajita/.test(ingText))) f.add("texmex");
+    if (["soy", "teriyaki", "stirsauce", "sweetchili", "peanutsauce", "curry", "hgsauce", "sesoil"].some(k => keys.has(k)) || (r.imported && /soy sauce|teriyaki|sesame oil|fish sauce|curry paste|hoisin|gochujang/.test(ingText))) f.add("asian");
     if (!/\boven\b|bake\b|baking dish|broil/.test(allText)) f.add("nooven");
     if ((r.fib || 0) >= 15) f.add("fibre");
     if (r.p >= 75) f.add("protein");
-    r.mins = parseInt(String(r.time || "").replace(/[^\d]/g, "")) || 999;
+    r.mins = r.imported ? (r.minutes || 999) : parseInt(String(r.time || "").replace(/[^\d]/g, "")) || 999;
     if (r.mins <= 45) f.add("fast");
     r.flags = f;
-    r.search = (r.name + " " + r.short + " " + r.base + " " + r.tags.join(" ") + " " + r.ing.map(i => i.name).join(" ")).toLowerCase();
+    r.search = (r.name + " " + r.short + " " + (r.base || "") + " " + r.tags.join(" ") + " " + r.ing.map(i => i.name).join(" ")).toLowerCase();
   }
+  R.forEach(enrich);
   const MY_FILTERS = [["fav", "♥ Favourites"], ["rated", "★ Rated"], ["notes", "✎ With my notes"]];
   const FILTERS = [
     ["veg", "Vegetarian"], ["pasta", "Pasta"], ["rice", "Rice"], ["potato", "Potatoes"], ["texmex", "Tex-Mex"], ["asian", "Asian-style"],
@@ -41,9 +43,12 @@
 
   /* ---------------- state ---------------- */
   const KEY = "batchkitchen.v1";
-  const defaults = { level: "normal", portions: 7, picks: [], ticks: {}, own: [], plan: {}, targets: {}, meal: "all", filters: [], sort: "name", view: "cards", metric: "fib", tab: "recipes", theme: null, accent: "green", fav: [], ratings: {}, notes: {} };
+  const defaults = { level: "normal", portions: 7, picks: [], ticks: {}, own: [], plan: {}, targets: {}, meal: "all", filters: [], sort: "name", view: "cards", metric: "fib", tab: "recipes", theme: null, accent: "green", fav: [], ratings: {}, notes: {}, imported: [] };
   let S = { ...defaults };
   try { S = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { /* storage blocked */ }
+  // recipes imported from other sites join the built-in list
+  function addImported(r) { if (byId[r.id]) return; R.push(r); byId[r.id] = r; enrich(r); }
+  (Array.isArray(S.imported) ? S.imported : (S.imported = [])).forEach(addImported);
   S.picks = S.picks.filter(id => byId[id]);
   let shared = false;   // true while viewing a list opened from a shared link (nothing is saved to this device)
   const save = () => { if (shared) { syncSharedHash(); return; } try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
@@ -129,7 +134,7 @@
   // amounts that describe ONE portion ("1¾ cups each", "Top each with 100 g") scale by appetite only
   const PER_PORTION = /\beach\b|per (container|portion|bowl|muffin|cup|burrito|sandwich)|on top|on each/i;
   // scale quantities with units inside free text (steps / ingredient notes)
-  const UNIT_RE = new RegExp(NUM + "(?:\\s?[–-]\\s?" + NUM + ")?\\s?(kg|g|mL|L|cups?|tbsp|tsp|eggs?|cans?|jars?|cloves|tortillas|bananas|packets?|bottles?|scoops|slices|stalks|onions?|peppers|bell peppers|carrots|limes?|lemons?)\\b(?!\\s?(?:can|jar|bottle|carton|tub|bag|box|pack|brick|block|clamshell)\\b)", "g");
+  const UNIT_RE = new RegExp(NUM + "(?:\\s?[–-]\\s?" + NUM + ")?\\s?(kg|g|mL|L|cups?|tbsp|tsp|eggs?|cans?|jars?|cloves|tortillas|bananas|packets?|bottles?|scoops|slices|stalks|onions?|peppers|bell peppers|carrots|limes?|lemons?|oz|lbs?)\\b(?!\\s?(?:can|jar|bottle|carton|tub|bag|box|pack|brick|block|clamshell)\\b)", "g");
   function scaleText(t, f, mark = true, perPortion = false) {
     if (Math.abs(f - 1) < 0.001 && Math.abs(eater() - 1) < 0.001) return esc(t);
     let out = "", last = 0;
@@ -149,6 +154,11 @@
     if (S.portions !== 7) s = s.replace(/\b7 (containers|portions|bowls)\b/g, `${S.portions} $1`).replace(/\binto 7\b/g, `into ${S.portions}`).replace(/\bfor 7 portions\b/g, `for ${S.portions} portions`);
     return s;
   }
+  // free-text amounts (imported recipes): a bare count like "2" scales too
+  function freeQty(t, f) {
+    const bare = String(t).trim().match(/^(\d+(?:\.\d+)?[½⅓⅔¼¾⅛]?|[½⅓⅔¼¾⅛])$/);
+    return bare ? scaleOne(bare[1], "", f).trim() : scaleText(t, f, false);
+  }
   function ingDisplay(i, f) {
     const paren = (i.text.match(/\(([^)]*)\)/) || [])[1];
     if (i.key && i.qty != null) {
@@ -160,11 +170,13 @@
       return main;
     }
     if (/^(—|to taste|-)$/.test(i.text.trim())) return "to taste";
-    return scaleText(i.text, f, false);
+    return freeQty(i.text, f);
   }
   const gImg = name => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(name + " recipe")}`;
   const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 1800); };
   const m = (r, k) => r[k] == null ? null : r[k] * eater();
+  const mv = (r, k, suffix = "") => r[k] == null ? "–" : (k === "kcal" ? fmtInt(m(r, k)) : Math.round(m(r, k))) + suffix;
+  const titleLink = r => r.imported && r.src ? `href="${esc(r.src)}" target="_blank" rel="noopener" title="Open the original recipe"` : `href="${gImg(r.name)}" target="_blank" rel="noopener" title="See photos"`;
 
   /* ---------------- controls ---------------- */
   function renderControls() {
@@ -267,8 +279,9 @@
     const q = $("#search").value.trim().toLowerCase();
     let list = R.filter(r => (S.meal === "all" || r.meal === S.meal) && S.filters.every(f => hasFlag(r, f)) && (!q || q.split(/\s+/).every(w => r.search.includes(w))));
     const sorters = {
-      name: (a, b) => a.name.localeCompare(b.name), p: (a, b) => b.p - a.p, fib: (a, b) => (b.fib ?? -1) - (a.fib ?? -1),
-      kcal: (a, b) => b.kcal - a.kcal, kcalAsc: (a, b) => a.kcal - b.kcal, time: (a, b) => a.mins - b.mins, pdens: (a, b) => b.p / b.kcal - a.p / a.kcal,
+      name: (a, b) => a.name.localeCompare(b.name), p: (a, b) => (b.p ?? -1) - (a.p ?? -1), fib: (a, b) => (b.fib ?? -1) - (a.fib ?? -1),
+      kcal: (a, b) => (b.kcal ?? -1) - (a.kcal ?? -1), kcalAsc: (a, b) => (a.kcal ?? 1e9) - (b.kcal ?? 1e9), time: (a, b) => a.mins - b.mins,
+      pdens: (a, b) => (b.kcal ? b.p / b.kcal : -1) - (a.kcal ? a.p / a.kcal : -1),
       rating: (a, b) => rating(b.id) - rating(a.id) || isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name),
     };
     list.sort(sorters[S.sort] || sorters.name);
@@ -314,6 +327,7 @@
   const ICON_X = `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
 
   function ebar(r) {
+    if (r.kcal == null || r.p == null || r.c == null || r.f == null) return "";
     const p = r.p * 4, c = r.c * 4, f = r.f * 9, t = p + c + f;
     return `<div class="ebar" title="Energy from protein ${Math.round(p / t * 100)}% · carbs ${Math.round(c / t * 100)}% · fat ${Math.round(f / t * 100)}%"><span class="bp" style="width:${p / t * 100}%"></span><span class="bc" style="width:${c / t * 100}%"></span><span class="bf" style="width:${f / t * 100}%"></span></div>`;
   }
@@ -327,7 +341,7 @@
       <button class="fav-btn ${fav ? "on" : ""}" data-fav="${r.id}" aria-pressed="${fav}" aria-label="${fav ? "Remove from" : "Add to"} favourites" title="${fav ? "Remove from" : "Add to"} favourites">${ICON_HEART}</button>
       <div class="card-top" data-open="${r.id}" tabindex="0" role="button" aria-label="Open ${esc(r.name)}">
         <div class="eyebrow"><span class="dot" style="background:${M.color}"></span>${M.short}</div>
-        <h3><a href="${gImg(r.name)}" target="_blank" rel="noopener" title="See photos">${esc(r.name)}</a></h3>
+        <h3><a ${titleLink(r)}>${esc(r.name)}</a></h3>
         <p class="short">${esc(r.short)}</p>
         <div class="meta">
           ${r.time ? `<span>${ICON_CLOCK}${esc(r.time)}</span>` : ""}
@@ -337,11 +351,11 @@
         <div class="tags">${tags}</div>
         <div class="macros">
           <div class="macro-row">
-            <div class="kcal"><b>${fmtInt(m(r, "kcal"))}</b><small>kcal</small></div>
-            <div class="mp"><b>${Math.round(m(r, "p"))}</b><small>Protein</small></div>
-            <div><b>${Math.round(m(r, "c"))}</b><small>Carbs</small></div>
-            <div><b>${Math.round(m(r, "f"))}</b><small>Fat</small></div>
-            <div class="mfib"><b>${r.fib == null ? "–" : Math.round(m(r, "fib"))}</b><small>Fibre</small></div>
+            <div class="kcal"><b>${mv(r, "kcal")}</b><small>kcal</small></div>
+            <div class="mp"><b>${mv(r, "p")}</b><small>Protein</small></div>
+            <div><b>${mv(r, "c")}</b><small>Carbs</small></div>
+            <div><b>${mv(r, "f")}</b><small>Fat</small></div>
+            <div class="mfib"><b>${mv(r, "fib")}</b><small>Fibre</small></div>
           </div>
           ${ebar(r)}
         </div>
@@ -389,7 +403,7 @@
   function renderChart(list) {
     $("#metricChips").innerHTML = Object.entries(METRICS).map(([k, v]) => `<button class="chip" data-metric="${k}" aria-pressed="${S.metric === k}">${v[0]}</button>`).join("");
     const [label, unit, , ref] = METRICS[S.metric];
-    const val = r => S.metric === "pdens" ? r.p / r.kcal * 100 : r[S.metric] == null ? null : r[S.metric] * eater();
+    const val = r => S.metric === "pdens" ? (r.kcal ? r.p / r.kcal * 100 : null) : r[S.metric] == null ? null : r[S.metric] * eater();
     const rows = list.filter(r => val(r) != null).sort((a, b) => val(b) - val(a));
     const max = Math.max(...rows.map(val), ref ? ref * eater() : 0);
     const refV = ref ? ref * eater() : null;
@@ -413,7 +427,8 @@
       <div class="d-head">
         <button class="d-close" aria-label="Close" data-close>${ICON_X}</button>
         <div class="eyebrow"><span class="dot" style="background:${MEALS[r.meal].color}"></span>${MEALS[r.meal].short}</div>
-        <h2 id="dTitle"><a href="${gImg(r.name)}" target="_blank" rel="noopener" title="See photos">${esc(r.name)} ↗</a></h2>
+        <h2 id="dTitle"><a ${titleLink(r)}>${esc(r.name)} ↗</a></h2>
+        ${r.imported ? `<p class="imp-src">Imported${r.site ? " from " + esc(r.site) : ""}${r.serves ? ` · the original serves ${r.serves}` : ""}${r.src ? ` · <a href="${esc(r.src)}" target="_blank" rel="noopener">Open original</a>` : ""}</p>` : ""}
         <p class="short">${esc(r.short)}</p>
         <div class="meta">
           ${r.time ? `<span>${ICON_CLOCK}${esc(r.time)}</span>` : ""}${r.hands ? `<span>${ICON_HAND}${esc(r.hands)} hands-on</span>` : ""}${r.base ? `<span>${ICON_BOWL}${esc(r.base)}</span>` : ""}
@@ -426,14 +441,14 @@
       </div>
       <div class="d-body">
         <div class="d-stats">
-          <div class="stat"><b>${fmtInt(m(r, "kcal"))}</b><small>kcal / portion</small></div>
-          <div class="stat sp"><b>${Math.round(m(r, "p"))}g</b><small>Protein</small></div>
-          <div class="stat sc"><b>${Math.round(m(r, "c"))}g</b><small>Carbs</small></div>
-          <div class="stat sf"><b>${Math.round(m(r, "f"))}g</b><small>Fat</small></div>
-          <div class="stat sfib"><b>${r.fib == null ? "–" : Math.round(m(r, "fib")) + "g"}</b><small>Fibre</small></div>
+          <div class="stat"><b>${mv(r, "kcal")}</b><small>kcal / portion</small></div>
+          <div class="stat sp"><b>${mv(r, "p", "g")}</b><small>Protein</small></div>
+          <div class="stat sc"><b>${mv(r, "c", "g")}</b><small>Carbs</small></div>
+          <div class="stat sf"><b>${mv(r, "f", "g")}</b><small>Fat</small></div>
+          <div class="stat sfib"><b>${mv(r, "fib", "g")}</b><small>Fibre</small></div>
         </div>
         ${ebar(r)}
-        <p class="batch-line">Whole batch (${n} ${LEVELS[S.level].label.toLowerCase()} portion${n === 1 ? "" : "s"}): <span class="num">${fmtInt(m(r, "kcal") * n)} kcal · ${fmtInt(m(r, "p") * n)} g protein · ${fmtInt(m(r, "c") * n)} g carbs · ${fmtInt(m(r, "f") * n)} g fat</span></p>
+        ${r.kcal == null ? `<p class="batch-line">The original site doesn't list nutrition for this recipe.</p>` : `<p class="batch-line">Whole batch (${n} ${LEVELS[S.level].label.toLowerCase()} portion${n === 1 ? "" : "s"}): <span class="num">${fmtInt(m(r, "kcal") * n)} kcal · ${fmtInt(m(r, "p") * n)} g protein · ${fmtInt(m(r, "c") * n)} g carbs · ${fmtInt(m(r, "f") * n)} g fat</span></p>`}
 
         <div class="d-sec notes-sec">
           <h3>My notes <small id="noteSaved">${S.notes[r.id] && note(r.id) ? "Last edited " + fmtDate(S.notes[r.id].at) : ""}</small></h3>
@@ -456,6 +471,7 @@
         ${r.store.length ? `<div class="d-sec"><h3>Storage &amp; serving</h3><div class="store">${r.store.map(s => `<div><b>${esc(s.label)}</b>${stepText(s.text, f, /serve|add|protein/i.test(s.label))}</div>`).join("")}</div></div>` : ""}
       </div>
       <div class="d-foot">
+        ${r.imported ? `<button class="btn ghost danger" data-delimp="${r.id}">Delete</button><span class="grow"></span>` : ""}
         <button class="btn ghost" data-close>Close</button>
         <button class="btn ${picked ? "picked" : "accent"}" data-pick="${r.id}">${picked ? ICON_CHECK + "Picked for groceries" : ICON_PLUS + "Add to groceries"}</button>
       </div>`;
@@ -483,6 +499,77 @@
       $("#noteSaved").textContent = v.trim() ? "Saved ✓" : "";
     }, 350);
   });
+
+  /* ---------------- import a recipe ---------------- */
+  const impDlg = $("#impDlg");
+  let impDraft = null;
+  function impMode(mode) {
+    $$("#impTabs [data-imode]").forEach(b => b.setAttribute("aria-selected", b.dataset.imode === mode));
+    $("#impLinkPane").hidden = mode !== "link"; $("#impTextPane").hidden = mode !== "text";
+    (mode === "link" ? $("#impUrl") : $("#impText")).focus();
+  }
+  function impStatus(msg, kind = "") { const el = $("#impStatus"); el.textContent = msg; el.className = "imp-status " + kind; el.hidden = !msg; }
+  function impPreview(r, guessed) {
+    impDraft = r;
+    $("#impForm").hidden = true; $("#impPreview").hidden = false; $("#impFoot").hidden = false;
+    $("#impName").value = r.name; $("#impMeal").value = r.meal; $("#impServes").value = r.serves;
+    $("#impSummary").innerHTML = `${r.ing.length} ingredient${r.ing.length === 1 ? "" : "s"} · ${r.steps.length} step${r.steps.length === 1 ? "" : "s"}${r.time ? " · " + esc(r.time) : ""} · ${r.kcal == null ? "no nutrition listed" : "nutrition included"}`;
+    $("#impWarn").hidden = !guessed && r.ing.length > 0;
+    $("#impWarn").textContent = !r.ing.length ? "No ingredients were found. You can still save it, or try Paste text."
+      : guessed === "paste" ? "Read from your pasted text. Check the ingredients and steps below before saving."
+      : "This page had no recipe data, so the ingredients and steps were guessed from its text. Check them below.";
+    $("#impIng").innerHTML = r.ing.map(i => `<li><span>${esc(i.name)}</span><span>${esc(i.text)}</span></li>`).join("");
+    $("#impSteps").innerHTML = r.steps.map(s => `<li>${esc(s.text)}</li>`).join("");
+  }
+  function impReset() {
+    impDraft = null; impStatus("");
+    $("#impForm").hidden = false; $("#impPreview").hidden = true; $("#impFoot").hidden = true;
+    $("#impUrl").value = ""; $("#impText").value = "";
+  }
+  $("#importBtn").onclick = () => { impReset(); impDlg.showModal(); impMode(RecipeImport.configured ? "link" : "text"); };
+  impDlg.addEventListener("click", e => { if (e.target === impDlg || e.target.closest("[data-impclose]")) impDlg.close(); });
+  $("#impTabs").addEventListener("click", e => { const b = e.target.closest("[data-imode]"); if (b) { impStatus(""); impMode(b.dataset.imode); } });
+  $("#impBack").onclick = () => { $("#impForm").hidden = false; $("#impPreview").hidden = true; $("#impFoot").hidden = true; impStatus(""); };
+  $("#impLinkPane").onsubmit = async e => {
+    e.preventDefault();
+    let url = $("#impUrl").value.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    if (!RecipeImport.configured) { impStatus("Importing from links isn't switched on yet. Use Paste text for now.", "err"); return; }
+    const btn = $("#impGo"); btn.disabled = true; impStatus("Reading the recipe…", "busy");
+    try { const { recipe, guessed } = await RecipeImport.fromUrl(url); impStatus(""); impPreview(recipe, guessed); }
+    catch (err) { impStatus(err.message + " You can copy the recipe from the page and use Paste text instead.", "err"); }
+    finally { btn.disabled = false; }
+  };
+  $("#impTextPane").onsubmit = e => {
+    e.preventDefault();
+    const t = $("#impText").value.trim();
+    if (t.length < 20) { impStatus("Paste the whole recipe: its name, ingredients and steps.", "err"); return; }
+    impStatus(""); impPreview(RecipeImport.fromText(t), "paste");
+  };
+  $("#impSave").onclick = () => {
+    if (!impDraft) return;
+    const r = impDraft;
+    r.name = $("#impName").value.trim() || r.name;
+    r.meal = $("#impMeal").value;
+    const serves = Math.max(1, Math.min(50, parseInt($("#impServes").value) || r.serves || 4));
+    r.serves = serves; r.portions = Math.round(serves * 0.7 * 100) / 100;
+    S.imported.push(r); addImported(r); save();
+    impDlg.close(); renderRecipes();
+    toast(`Added ${r.name}`);
+    openDetail(r.id);
+  };
+  function deleteImported(id) {
+    const r = byId[id]; if (!r || !r.imported) return;
+    if (!confirm(`Delete "${r.name}" from your recipes? Your notes and rating for it are removed too.`)) return;
+    S.imported = S.imported.filter(x => x.id !== id);
+    R.splice(R.indexOf(r), 1); delete byId[id];
+    S.picks = S.picks.filter(x => x !== id); S.fav = S.fav.filter(x => x !== id);
+    delete S.ratings[id]; delete S.notes[id];
+    for (const d of Object.values(S.plan)) for (const k of Object.keys(d)) if (d[k] === id) delete d[k];
+    save(); dlg.close(); renderAll(); toast("Recipe deleted");
+  }
+  document.addEventListener("click", e => { const b = e.target.closest("[data-delimp]"); if (b) deleteImported(b.dataset.delimp); });
 
   /* ---------------- plan ---------------- */
   const SLOTS = [["b", "Breakfast", r => r.meal !== "main"], ["l", "Lunch", r => r.meal === "main"], ["d", "Dinner", r => r.meal === "main"]];
@@ -556,8 +643,8 @@
       for (const i of r.ing) {
         if (i.key === "salt") continue;
         const k = i.key && i.qty != null ? i.key : "x:" + i.name.toLowerCase();
-        const it = items[k] || (items[k] = { key: k, name: i.key ? C[i.key].n : i.name, cat: i.key ? C[i.key].cat : "Other", u: i.key ? C[i.key].u : null, qty: 0, texts: [], recipes: [] });
-        if (i.key && i.qty != null) it.qty += i.qty * f; else it.texts.push(scaleText(i.text, f, false));
+        const it = items[k] || (items[k] = { key: k, name: i.key ? C[i.key].n : i.name, cat: i.key ? C[i.key].cat : (i.cat || "Other"), u: i.key ? C[i.key].u : null, qty: 0, texts: [], recipes: [] });
+        if (i.key && i.qty != null) it.qty += i.qty * f; else it.texts.push(freeQty(i.text, f));
         if (!it.recipes.includes(r.name)) it.recipes.push(r.name);
       }
     }

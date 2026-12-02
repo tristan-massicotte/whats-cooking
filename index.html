@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&family=Karla:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=202612021400">
+  <link rel="stylesheet" href="styles.css?v=202612021600">
 </head>
 <body>
   <header class="top">
@@ -86,6 +86,10 @@
         <h1>Cook once, eat all week.</h1>
         <p>Simple high-protein batch recipes. Jarred sauces, no scale needed, vegetables in every box. Set your appetite and portions above and every recipe, macro and grocery list adjusts.</p>
         <p class="hero-tip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Click a recipe's name to see pictures of the dish.</p>
+        <div class="hero-actions">
+          <button class="btn accent" id="importBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Import a recipe</button>
+          <span class="muted small">Paste a link from any recipe site, or the recipe's text.</span>
+        </div>
       </div>
 
       <div class="toolbar">
@@ -203,7 +207,7 @@
   </main>
 
   <footer class="wrap foot">
-    <p>Macros are estimates from standard nutrition values (±5–10%). 1 cup = 250 mL. Your picks, lists, favourites, ratings and notes are saved on this device.</p>
+    <p>Macros are estimates from standard nutrition values (±5–10%). 1 cup = 250 mL. Your picks, lists, favourites, ratings, notes and imported recipes are saved on this device.</p>
   </footer>
 
   <div class="tray" id="tray" hidden>
@@ -230,13 +234,63 @@
     </div>
   </dialog>
 
+  <dialog id="impDlg" class="sheet imp-dlg" aria-labelledby="impTitle">
+    <div class="sheet-inner">
+      <div class="sheet-head">
+        <h2 id="impTitle">Import a recipe</h2>
+        <button class="d-close" aria-label="Close" data-impclose><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div id="impForm">
+        <div class="imp-tabs" id="impTabs" role="tablist" aria-label="Import from">
+          <button role="tab" data-imode="link" aria-selected="true">From a link</button>
+          <button role="tab" data-imode="text" aria-selected="false">Paste text</button>
+        </div>
+        <form id="impLinkPane" class="imp-pane" novalidate>
+          <label class="imp-label" for="impUrl">Recipe link</label>
+          <div class="imp-row">
+            <input id="impUrl" type="url" inputmode="url" placeholder="https://www.example.com/best-chili" autocomplete="off">
+            <button class="btn accent" id="impGo" type="submit">Import</button>
+          </div>
+          <p class="muted small">Works with most recipe sites. A few big sites block importers. If yours does, copy the recipe and use Paste text.</p>
+        </form>
+        <form id="impTextPane" class="imp-pane" hidden>
+          <label class="imp-label" for="impText">Recipe text</label>
+          <textarea id="impText" rows="9" placeholder="Paste the recipe here: its name, then the ingredients, then the steps. Headings like &quot;Ingredients&quot; and &quot;Instructions&quot; help."></textarea>
+          <button class="btn accent" type="submit">Read recipe</button>
+        </form>
+        <p class="imp-status" id="impStatus" role="status" hidden></p>
+      </div>
+      <div id="impPreview" hidden>
+        <p class="imp-warn" id="impWarn" hidden></p>
+        <label class="imp-label" for="impName">Name</label>
+        <input id="impName" class="imp-input" type="text" maxlength="120">
+        <div class="imp-grid">
+          <div><label class="imp-label" for="impMeal">Type</label>
+            <select id="impMeal" class="imp-input"><option value="main">Lunch &amp; dinner</option><option value="bfast">Breakfast</option></select></div>
+          <div><label class="imp-label" for="impServes">The original serves</label>
+            <input id="impServes" class="imp-input" type="number" min="1" max="50" inputmode="numeric"></div>
+        </div>
+        <p class="muted small" id="impSummary"></p>
+        <h3 class="sheet-sub">Ingredients</h3>
+        <ul class="ing-list imp-list" id="impIng"></ul>
+        <h3 class="sheet-sub">Steps</h3>
+        <ol class="imp-steps" id="impSteps"></ol>
+      </div>
+      <div class="sheet-foot" id="impFoot" hidden>
+        <button class="btn ghost" id="impBack" type="button">Back</button>
+        <button class="btn accent" id="impSave" type="button">Add to my recipes</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="detail" aria-labelledby="dTitle">
     <div class="d-inner" id="dBody"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data/recipes.js?v=202612021400"></script>
-  <script src="app.js?v=202612021400"></script>
+  <script src="data/recipes.js?v=202612021600"></script>
+  <script src="importer.js?v=202612021600"></script>
+  <script src="app.js?v=202612021600"></script>
 </body>
 </html>
