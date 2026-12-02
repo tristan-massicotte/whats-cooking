@@ -105,6 +105,8 @@
     if (u === "tsp") return spoon(q);
     return frac(q, true);
   }
+  // volume equivalent for people without a kitchen scale: under ¼ cup it reads better in spoons
+  const cupsOf = c => { if (c < 0.23) return spoon(c * 48); const t = frac(c); return t + (/^(¼|⅓|½|⅔|¾|1)$/.test(t) ? " cup" : " cups"); };
   const spoon = tsp => tsp >= 2.75 ? frac(tsp / 3) + " tbsp" : frac(tsp) + " tsp";
   const parseNum = s => {
     const m = String(s).match(/^(\d+(?:\.\d+)?)?\s*([½⅓⅔¼¾⅛])?$/);
@@ -120,7 +122,8 @@
     if (u === "g" || u === "kg") { const g = u === "kg" ? v * 1000 : v; return fmtMass(g, "g"); }
     if (u === "ml" || u === "l") { const ml = u === "l" ? v * 1000 : v; return fmtMass(ml, "mL"); }
     if (u === "tbsp" && v < 0.9) return spoon(v * 3);
-    if (u === "tsp" || u === "tbsp" || /^cups?$/.test(u) || u === "") return frac(v) + (unit ? " " + unit : "");
+    if (/^cups?$/.test(u)) { const t = frac(v); return t + (/^(⅛|¼|⅓|½|⅔|¾|1)$/.test(t) ? " cup" : " cups"); }
+    if (u === "tsp" || u === "tbsp" || u === "") return frac(v) + (unit ? " " + unit : "");
     return frac(v, true) + " " + unit;   // counted things: eggs, cans, cloves…
   }
   // amounts that describe ONE portion ("1¾ cups each", "Top each with 100 g") scale by appetite only
@@ -153,6 +156,7 @@
       let main = fmtQty(i.qty * f, c.u, i.key);
       if (c.u === "pc") { const word = i.text.replace(/\(.*?\)/g, "").replace(/^[\d.½⅓⅔¼¾⅛\s]+/, "").trim(); if (word && !/^\d/.test(word)) main += " " + word; }
       if (paren && /cup|tbsp|tsp|mL|scoop|slice/.test(paren) && !/~/.test(paren)) main += ` <span class="muted">(${scaleText(paren, f, false)})</span>`;
+      else if (c.cup && c.u === "g" && !(i.key === "oil" && i.qty * f < 120)) main += ` <span class="muted">(${cupsOf(i.qty * f / c.cup)})</span>`;
       return main;
     }
     if (/^(—|to taste|-)$/.test(i.text.trim())) return "to taste";
@@ -267,7 +271,9 @@
       kcal: (a, b) => b.kcal - a.kcal, kcalAsc: (a, b) => a.kcal - b.kcal, time: (a, b) => a.mins - b.mins, pdens: (a, b) => b.p / b.kcal - a.p / a.kcal,
       rating: (a, b) => rating(b.id) - rating(a.id) || isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name),
     };
-    return list.sort(sorters[S.sort] || sorters.name);
+    list.sort(sorters[S.sort] || sorters.name);
+    // recipes picked for groceries float to the top so they're easy to find on cooking day
+    return [...list.filter(r => S.picks.includes(r.id)), ...list.filter(r => !S.picks.includes(r.id))];
   }
   function renderChips() {
     const counts = { all: R.length }; R.forEach(r => counts[r.meal] = (counts[r.meal] || 0) + 1);
@@ -362,7 +368,7 @@
     save();
     toast(on ? `Added ${byId[id].name}` : `Removed ${byId[id].name}`);
     renderBadge(); updateTray();
-    $$(`.card[data-id="${id}"]`).forEach(el => el.outerHTML = card(byId[id]));
+    renderRecipes();
     const dp = $(`#detail [data-pick="${id}"]`);
     if (dp) { dp.className = `btn ${on ? "picked" : "accent"}`; dp.innerHTML = on ? ICON_CHECK + "Picked for groceries" : ICON_PLUS + "Add to groceries"; }
     if (S.tab === "grocery") renderGrocery();
